@@ -3,6 +3,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 // Dua Timber Exporters: daily manifest tally.
 // Reads the port's manifest files, one per vessel, totals the weight loaded on each
@@ -15,10 +16,10 @@ public class BatchTally {
     static final int RECORDS_PER_FILE = 60;
     static final Path DATA = Paths.get("data");
 
-    // Shared tallies. These are final, so they are safe to share... right?
-    final Map<String, Long> totals = new ConcurrentHashMap<>();
-    long overweightContainers = 0;                                   // containers over their legal limit
-    final List<String> warnings = new ArrayList<>();     // one flag per overweight container
+    // Shared tallies, now genuinely thread-safe
+    final Map<String, Long> totals = new ConcurrentHashMap<>();      // kilograms loaded per vessel
+    final AtomicLong overweightContainers = new AtomicLong();        // containers over their legal limit
+    final Set<String> warnings = ConcurrentHashMap.newKeySet();      // one flag per overweight container
 
     // Counts every log reader opened and closed. The stress mode reports them.
     static final AtomicInteger READERS_OPENED = new AtomicInteger();
@@ -47,13 +48,13 @@ public class BatchTally {
                 if (type.equals("DOMESTIC")) {
                     totals.merge(key, value, Long::sum);
                     if (value > 28000) {
-                        overweightContainers = overweightContainers + 1;
+                        overweightContainers.incrementAndGet();
                         addWarning("Overweight: " + id + " on " + key + ", " + value + " kg (domestic limit 28000)");
                     }
                 } else if (type.equals("EXPORT")) {
                     totals.merge(key, value, Long::sum);
                     if (value > 26000) {
-                        overweightContainers = overweightContainers + 1;
+                        overweightContainers.incrementAndGet();
                         addWarning("Overweight: " + id + " on " + key + ", " + value + " kg (export limit 26000)");
                     }
                 }
@@ -64,15 +65,11 @@ public class BatchTally {
     }
 
     void addWarning(String msg) {
-        boolean seen = false;
-        for (String w : warnings) {
-            if (w.equals(msg)) { seen = true; break; }
-        }
-        if (!seen) warnings.add(msg);
+        warnings.add(msg);  // Set.add is atomic and naturally rejects duplicates
     }
 
     long tally(int threads) throws Exception {
-        totals.clear(); overweightContainers = 0; warnings.clear();
+        totals.clear(); overweightContainers.set(0); warnings.clear();
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         for (Path f : listData()) pool.execute(() -> processFile(f));
         pool.shutdown();
@@ -156,7 +153,7 @@ public class BatchTally {
             BatchTally job = new BatchTally();
             long grand = job.tally(threads);
             boolean crashed = crashedWorkers.get() > before;
-            boolean bad = grand != expGrand || job.overweightContainers != expScalar || job.warnings.size() != expWarnings;
+            boolean bad = grand != expGrand || job.overweightContainers.get() != expScalar || job.warnings.size() != expWarnings;
             if (crashed) crashedRuns++;
             if (bad) wrong++;
             if ((crashed || bad) && shown++ < 10) {
