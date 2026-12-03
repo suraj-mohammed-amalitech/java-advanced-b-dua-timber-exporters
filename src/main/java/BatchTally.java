@@ -21,6 +21,9 @@ public class BatchTally {
     final AtomicLong overweightContainers = new AtomicLong();        // containers over their legal limit
     final Set<String> warnings = ConcurrentHashMap.newKeySet();      // one flag per overweight container
 
+    // Tracks records processed for completeness check
+    final AtomicInteger recordsProcessed = new AtomicInteger();
+    
     // Counts every log reader opened and closed. The stress mode reports them.
     static final AtomicInteger READERS_OPENED = new AtomicInteger();
     static final AtomicInteger READERS_CLOSED = new AtomicInteger();
@@ -40,6 +43,7 @@ public class BatchTally {
         try (BufferedReader r = openLog(f)) {
             String line;
             while ((line = r.readLine()) != null) {
+                recordsProcessed.incrementAndGet();
                 String[] p = line.split(",");
                 String key = p[0];
                 String id = p[1];
@@ -69,7 +73,7 @@ public class BatchTally {
     }
 
     long tally(int threads) throws Exception {
-        totals.clear(); overweightContainers.set(0); warnings.clear();
+        totals.clear(); overweightContainers.set(0); warnings.clear(); recordsProcessed.set(0);
         List<Callable<Void>> tasks = new ArrayList<>();
         for (Path f : listData()) {
             tasks.add(() -> { processFile(f); return null; });
@@ -92,9 +96,21 @@ public class BatchTally {
 
     void runOnce() throws Exception {
         long grand = tally(8);
-        System.out.println(totals.size() + " vessels loaded, " + grand + " kg in total.");
+        int filesRead = totals.size();
+        int recordsRead = recordsProcessed.get();
+        int expectedRecords = FILES * RECORDS_PER_FILE;
+        
+        System.out.println(filesRead + " vessels loaded, " + grand + " kg in total.");
         System.out.println(overweightContainers + " containers over their legal limit, for example:");
         warnings.stream().limit(5).forEach(w -> System.out.println("  " + w));
+        
+        // Completeness check: verify all files and records processed
+        if (filesRead != FILES || recordsRead != expectedRecords) {
+            System.err.println("\nWARNING: Incomplete run detected!");
+            System.err.println("  Expected: " + FILES + " files, " + expectedRecords + " records");
+            System.err.println("  Actual:   " + filesRead + " files, " + recordsRead + " records");
+            System.exit(2);  // Exit code 2 = incomplete data (distinct from crash = 1)
+        }
     }
 
     static BufferedReader openLog(Path f) throws IOException {
