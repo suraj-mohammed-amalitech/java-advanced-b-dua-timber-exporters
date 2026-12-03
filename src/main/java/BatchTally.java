@@ -36,7 +36,7 @@ public class BatchTally {
     }
 
     // Read one log file and add its records to the shared tallies.
-    void processFile(Path f) {
+    void processFile(Path f) throws IOException {
         try (BufferedReader r = openLog(f)) {
             String line;
             while ((line = r.readLine()) != null) {
@@ -57,10 +57,10 @@ public class BatchTally {
                         overweightContainers.incrementAndGet();
                         addWarning("Overweight: " + id + " on " + key + ", " + value + " kg (export limit 26000)");
                     }
+                } else {
+                    throw new IllegalArgumentException("Unknown consignment type '" + type + "' in " + f + " for container " + id);
                 }
             }
-        } catch (IOException e) {
-            System.out.println("could not read " + f + ": " + e.getMessage());
         }
     }
 
@@ -70,10 +70,21 @@ public class BatchTally {
 
     long tally(int threads) throws Exception {
         totals.clear(); overweightContainers.set(0); warnings.clear();
+        List<Callable<Void>> tasks = new ArrayList<>();
+        for (Path f : listData()) {
+            tasks.add(() -> { processFile(f); return null; });
+        }
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        for (Path f : listData()) pool.execute(() -> processFile(f));
-        pool.shutdown();
-        pool.awaitTermination(1, TimeUnit.MINUTES);
+        try {
+            for (Future<Void> result : pool.invokeAll(tasks)) {
+                result.get();   // rethrows any task failure as ExecutionException
+            }
+        } finally {
+            pool.shutdown();
+            if (!pool.awaitTermination(1, TimeUnit.MINUTES)) {
+                throw new TimeoutException("Tally pool did not finish within 1 minute");
+            }
+        }
         long grand = 0;
         for (long v : totals.values()) grand += v;
         return grand;
