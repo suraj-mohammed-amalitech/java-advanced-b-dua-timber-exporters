@@ -1,0 +1,164 @@
+﻿java : Exception in thread "pool-1-thread-6" Exception in thread 
+"pool-1-thread-3" java.util.ConcurrentModificationException
+At line:1 char:235
++ ... 0; do { $output = java -cp target/classes BatchTally run 2>&1 | Out-S ...
++                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Exception in th...cationException 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-7" java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-8" java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-2" java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-4" java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-14" 
+java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-10" 
+java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-9" java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-1" java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-16" 
+java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+Exception in thread "pool-1-thread-17" 
+java.util.ConcurrentModificationException
+	at 
+java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+	at BatchTally.addWarning(BatchTally.java:69)
+	at BatchTally.processFile(BatchTally.java:58)
+	at BatchTally.lambda$tally$0(BatchTally.java:78)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
+tor.java:1144)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
+utor.java:642)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+151 vessels loaded, 181369626 kg in total.
+239 containers over their legal limit, for example:
+  Overweight: DUA002-21 on VESSEL_002, 26596 kg (export limit 26000)
+  Overweight: DUA003-48 on VESSEL_003, 26496 kg (export limit 26000)
+  Overweight: DUA007-44 on VESSEL_007, 26052 kg (export limit 26000)
+  Overweight: DUA006-19 on VESSEL_006, 26191 kg (export limit 26000)
+  Overweight: DUA008-03 on VESSEL_008, 26528 kg (export limit 26000)
+

@@ -254,4 +254,160 @@ cause of D1, D2, and D3.
 
 ## 6. Design Notes (added after fixes)
 
-*To be completed after implementation.*
+### Corrections to Sections 1–5
+
+- Commit 44095b6 fixed both the overweight count race (D2) and the warnings list crash (D3) together. The harness change (`.get()` at line 167) was required for compilation after `long → AtomicLong`.
+- The `final` misconception was the root cause of the vessel total corruption (D1) and the warnings list crash (D3), not the overweight count race (D2). D2's race (non-atomic long increment) is real but rare; most baseline undercounts came from D3 crashes.
+- The file handle leak (D4) happens on every run; whether it causes "Too many open files" depends on run length and GC timing.
+
+### Evidence of Fixes
+
+**Before (baseline):** See `evidence/01-baseline-stress-200-16.txt` and `evidence/00-baseline-run-151-vessels.txt`
+- 0/200 runs correct (varies 0–1 across runs due to timing)
+- 6–10 crashed worker runs (timing-dependent)
+- 30,000 readers opened, 0 closed
+- Phantom "151 vessels loaded" observed (HashMap corruption)
+
+**After (all fixes):** See `evidence/03-after-all-fixes-stress-200-16.txt` and `evidence/05-normal-run-output.txt`
+- 200/200 runs correct
+- 0 crashed workers
+- 30,000 readers opened, 30,000 closed
+- Exactly 150 vessels every run
+
+Thread experiment proving concurrency: `evidence/02-thread-count-experiment.txt`
+
+Note: Baseline numbers vary slightly across runs due to race timing. This is expected and proves the defects are non-deterministic.
+
+### Design Decisions and Rationale
+
+#### Fix 1: File Handle Leak (D4) — Commit de78d40
+
+**What changed:** Wrapped `BufferedReader` in try-with-resources in `processFile()`.
+
+**Why this approach:** try-with-resources guarantees the reader closes whether `processFile` succeeds or throws, without requiring an explicit `finally` block. The `AutoCloseable` contract ensures `close()` is called exactly once.
+
+**Alternatives considered:**
+- Explicit `finally { r.close(); }` — more verbose, same outcome
+- Relying on garbage collection — unpredictable timing, fails under load
+
+**Evidence:** Baseline shows 0/30,000 closed. After fix: 30,000/30,000.
+
+---
+
+#### Fix 2: Vessel Totals (D1) — Commit 1823647
+
+**What changed:** `HashMap<String, Long> totals` → `ConcurrentHashMap<String, Long> totals`. Replaced `totals.put(key, totals.getOrDefault(key, 0L) + value)` with `totals.merge(key, value, Long::sum)`.
+
+**Why this approach:**
+- `ConcurrentHashMap` provides lock-free reads and fine-grained locking on writes (bucket-level, not map-level).
+- `merge()` is an atomic read-modify-write operation. The lambda `Long::sum` combines the existing value with the new value in one atomic step.
+- Each manifest belongs to exactly one vessel, so contention is on the map structure during resize, not individual keys.
+
+**Alternatives considered:**
+- `synchronized (totals) { ... }` on the entire map — coarse-grained lock, kills parallelism
+- `Collections.synchronizedMap(new HashMap<>())` — synchronized wrapper, still requires external synchronization for compound operations like `getOrDefault + put`
+- One `HashMap` per thread, merge results in main thread — eliminates shared state but adds memory overhead and merge complexity
+
+**Why merge() over compute():** `merge()` is clearer when you always want to add a value. `compute()` is for conditional logic.
+
+**Trade-offs:** `ConcurrentHashMap` uses more memory than `HashMap` (additional concurrency control structures). Acceptable for 150 vessels.
+
+**Evidence:** Baseline shows "151 vessels loaded" (phantom vessel from corruption, see `evidence/00-baseline-run-151-vessels.txt`). After fix: exactly 150 every run.
+
+---
+
+#### Fix 3: Overweight Count (D2) — Commit 44095b6
+
+**What changed:** `long overweightContainers = 0` → `AtomicLong overweightContainers = new AtomicLong()`. Replaced `overweightContainers = overweightContainers + 1` with `.incrementAndGet()`. Reset with `.set(0)`, read with `.get()`.
+
+**Why this approach:**
+- `incrementAndGet()` is a single atomic hardware operation (a CAS or locked add); no lock, no lost update.
+- `volatile long` with `synchronized` block would work but is heavier (mutex acquisition).
+- Simpler than using `LongAdder`, which is optimized for high contention across many threads. 16 threads and 251 increments don't justify the added complexity.
+
+**Alternatives considered:**
+- `volatile long` + `synchronized` block — works, but `AtomicLong` is the standard tool for this exact pattern
+- `LongAdder` — better for very high contention, but overkill here and requires `.sum()` to read
+
+**Trade-offs:** `AtomicLong` is marginally slower than a plain `long` on a single thread (irrelevant here). The safety is worth it.
+
+**Evidence:** Most baseline undercounts were caused by D3 crashes stopping a worker; D2's own race is rare. After fix: exactly 251 every run.
+
+---
+
+#### Fix 4: Warnings List (D3) — Commit 44095b6
+
+**What changed:** `List<String> warnings = new ArrayList<>()` → `Set<String> warnings = ConcurrentHashMap.newKeySet()`. Simplified `addWarning` to just `warnings.add(msg)`.
+
+**Why this approach:**
+- `Set.add()` is naturally idempotent — duplicates are rejected automatically and atomically.
+- `ConcurrentHashMap.newKeySet()` provides a thread-safe `Set` backed by a `ConcurrentHashMap<String, Boolean>`. All Set operations are lock-free or fine-grained.
+- Removes the check-then-act race: no need to loop over the collection to check if an element exists before adding.
+
+**Alternatives considered:**
+- `CopyOnWriteArrayList` — stops the crash (iteration works on a snapshot) but doesn't fix the check-then-act race (two threads can both add duplicates), and copies the entire internal array on every `add()`. With 251 warnings and 16 threads, that's expensive.
+- `Collections.synchronizedList(new ArrayList<>())` + synchronized block around the check-then-add loop — works, but verbose and still requires external synchronization for the compound operation
+- Keep `ArrayList`, synchronize `addWarning` — stops the crash, doesn't stop duplicate adds if two threads call `add()` simultaneously
+
+**Why Set over List:** The requirement is "one flag per overweight container." A `Set` enforces uniqueness by definition. The original code used a `List` with manual duplicate checking, which was both slower and racy.
+
+**Trade-offs:** A `Set` doesn't preserve insertion order (but the output uses `.stream().limit(5)`, which picks arbitrary warnings anyway). If order mattered, `ConcurrentLinkedQueue` or `ConcurrentSkipListSet` would work.
+
+**Evidence:** Baseline shows flags between 75–241 out of 251, proving lost adds during concurrent ArrayList growth. After fix: exactly 251 every run.
+
+---
+
+#### Fix 5: Hidden Failures (D5) — Commit 46cfe87
+
+**What changed:**
+1. `processFile()` now `throws IOException` instead of catching and printing.
+2. Added `else` branch to reject unknown consignment types with `IllegalArgumentException`.
+3. Replaced `pool.execute(() -> processFile(f))` with `invokeAll()` + `Future.get()` loop.
+4. Wrapped pool operations in `try/finally` to ensure shutdown even on failure.
+5. Check `awaitTermination()` result, throw `TimeoutException` if false.
+
+**Why this approach:**
+- **`throws IOException`:** Forces the caller to handle file errors. No silent skips.
+- **`else` branch:** Unknown types (like the coming TRANSHIPMENT) now fail immediately with a clear error naming the file and container. When TRANSHIPMENT is added, the type will fail at runtime with a clear error until its limit and warning message are defined.
+- **`invokeAll()` + `Future.get()`:** `invokeAll()` blocks until all tasks finish and returns a `Future` per task. Calling `.get()` on each `Future` rethrows any exception from that task as `ExecutionException`. After all tasks finish, the first failure is rethrown and the job exits non-zero.
+- **`try/finally`:** Ensures the pool shuts down and threads are released even if a task fails. Without this, threads leak (another resource leak, another automatic fail).
+- **Check `awaitTermination()`:** Returns `false` if the timeout expires before all threads finish. Throwing `TimeoutException` makes this a loud failure.
+
+**Alternatives considered:**
+- `pool.submit()` without calling `.get()` — same trap as `execute()`: exceptions stay hidden in the `Future`
+- `CompletionService` — overkill for this linear "process all files, fail on first error" pattern
+- Collect exceptions and report them all at the end — more complex, doesn't match "fail fast" requirement
+
+**Why `invokeAll()` over `submit()` in a loop:** `invokeAll()` is cleaner when you have a batch of tasks to run and block for all results. `submit()` + manually collecting `Future` objects works but is more verbose.
+
+**Trade-offs:** The job now stops after all tasks complete but reports the first failure. If the brief required "process as many files as possible and report all errors at the end," we'd collect exceptions instead. The brief says "prove it is fixed," which means: fail loudly, not quietly produce wrong results.
+
+**Evidence:**
+- Baseline: unknown type silently skipped, exit code 0.
+- After fix (`evidence/04-unknown-type-rejection.txt`): clear error, exit code 1.
+
+---
+
+### How TRANSHIPMENT Will Be Added
+
+The `else` branch now throws on any type other than DOMESTIC or EXPORT. When TRANSHIPMENT is added:
+
+1. Change the if-else chain to include TRANSHIPMENT with its limit and warning message
+2. Define `static final int TRANSHIPMENT_LIMIT = <value>;` at the top with the other constants
+3. Test by adding a TRANSHIPMENT record to a manifest and running stress. The else branch ensures we cannot silently skip the new type — it will fail at runtime until the logic is added.
+
+**Alternative (sealed types):** Use a `sealed interface Consignment` with `record Domestic(...)`, `record Export(...)`, `record Transhipment(...)` and an exhaustive `switch`. The compiler enforces that every type is handled. This is the "gold standard" for this problem but requires more refactoring. The if-else approach works and keeps changes minimal.
+
+---
+
+### Summary of Fixes
+
+| Defect | Fix | Commit | Key Benefit |
+|--------|-----|--------|-------------|
+| File handle leak | try-with-resources | de78d40 | Deterministic cleanup, 30,000/30,000 closed |
+| Vessel total corruption | ConcurrentHashMap + merge() | 1823647 | Lock-free reads, atomic updates, correct totals |
+| Overweight count race | AtomicLong | 44095b6 | Atomic increment, no lost counts |
+| Warnings list crash and lost adds | ConcurrentHashMap.newKeySet() | 44095b6 | Atomic add, natural deduplication, no crash |
+| Silent error handling | invokeAll + Future.get() + else branch | 46cfe87 | Fail fast with clear errors, non-zero exit code |
+
+All fixes preserve the output format. The job is now correct under load and fails loudly on bad data.

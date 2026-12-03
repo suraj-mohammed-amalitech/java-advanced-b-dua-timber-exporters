@@ -1,0 +1,19 @@
+﻿--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
+--- log readers opened: 30000, closed: 30000
+
+After All Fixes - Stress Test
+==============================
+Command: java -cp target/classes BatchTally stress 200 16
+Date: After D1, D2, D3, D4, D5 fixes applied
+
+Fixes Applied:
+1. D4: BufferedReader try-with-resources (file handle leak)
+2. D1: HashMap → ConcurrentHashMap with merge()
+3. D2: long → AtomicLong with incrementAndGet()
+4. D3: ArrayList → ConcurrentHashMap.newKeySet()
+5. D5: Fail-fast error handling with Future.get()
+
+Result: ALL DEFECTS FIXED ✓
+- 200/200 runs correct (was 0/200)
+- 0 crashed workers (was 9)
+- 30,000/30,000 readers closed (was 0/30,000)
