@@ -40,12 +40,11 @@ public class BatchTally {
 
         // Improvement: completeness check. A partial run is reported with
         // expected vs actual counts and a distinct exit code, never a quiet total.
-        int filesRead = result.filesProcessed();
-        int recordsRead = result.recordsProcessed();
-        if (filesRead != SAMPLE_VESSELS || recordsRead != SAMPLE_RECORDS) {
+        if (!isComplete(result)) {
             System.err.println("ERROR: Incomplete run, no totals reported.");
             System.err.println("  Expected: " + SAMPLE_VESSELS + " files, " + SAMPLE_RECORDS + " records");
-            System.err.println("  Actual:   " + filesRead + " files, " + recordsRead + " records");
+            System.err.println("  Actual:   " + result.filesProcessed() + " files, "
+                    + result.recordsProcessed() + " records");
             System.exit(2);
         }
 
@@ -59,6 +58,14 @@ public class BatchTally {
         // Sorted so the sample lines are identical on every run
         // (Set.copyOf iteration order is randomised per JVM).
         result.warnings().stream().sorted().limit(5).forEach(w -> System.out.println("  " + w));
+    }
+
+    /**
+     * Returns true when every expected manifest and record was processed.
+     */
+    static boolean isComplete(ManifestResult result) {
+        return result.filesProcessed() == SAMPLE_VESSELS
+                && result.recordsProcessed() == SAMPLE_RECORDS;
     }
 
     /**

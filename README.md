@@ -16,7 +16,10 @@ what it reports.
 Plain Java, no external dependencies. You need JDK 21. Sample data is already in `data/`.
 
 ```bash
-javac -d target/classes src/main/java/BatchTally.java
+javac -d target/classes src/main/java/*.java
+
+# or build with Maven and run the automated tests
+mvn test
 
 # run the job once and print the vessel totals and overweight flags
 java -cp target/classes BatchTally run

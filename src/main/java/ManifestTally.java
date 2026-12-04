@@ -30,11 +30,19 @@ public class ManifestTally {
     private static final AtomicInteger READERS_CLOSED = new AtomicInteger();
     
     /**
-     * Runs the tally with the specified number of worker threads.
+     * Runs the tally over the data directory with the specified number of worker threads.
      * Returns the merged result from all manifest files.
      */
     public static ManifestResult tally(int threads) throws Exception {
-        List<Path> files = listManifests();
+        return tally(DATA, threads);
+    }
+
+    /**
+     * Runs the tally over the manifests in the given directory.
+     * Lets tests point the job at a temporary directory instead of the real data.
+     */
+    public static ManifestResult tally(Path dataDirectory, int threads) throws Exception {
+        List<Path> files = listManifests(dataDirectory);
         List<Callable<ManifestResult>> tasks = new ArrayList<>();
         
         for (Path file : files) {
@@ -114,11 +122,11 @@ public class ManifestTally {
     }
     
     /**
-     * Lists all manifest files in the data directory.
+     * Lists all manifest files in the given directory.
      */
-    private static List<Path> listManifests() throws IOException {
+    private static List<Path> listManifests(Path dataDirectory) throws IOException {
         List<Path> out = new ArrayList<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(DATA, "*.log")) {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dataDirectory, "*.log")) {
             for (Path p : ds) {
                 out.add(p);
             }
