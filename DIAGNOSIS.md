@@ -286,6 +286,8 @@ src/main/java/
 └── DataGenerator.java     deterministic seed-42 dataset + EXPECTED.txt
 ```
 
+The classes stay in the default package on purpose: the brief's commands (`java -cp target/classes BatchTally run | stress | generate`) must keep working unchanged, and a `com.amalitech…` package would change the class name those commands use. This is the one deliberate departure from the AmaliTech standard (§3.5, §11.1).
+
 ### Key design decisions and why
 
 **1. Thread confinement over shared concurrent state.**

@@ -1,6 +1,7 @@
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.Optional;
 
 /**
  * CLI entry point for Dua Timber Exporters' daily manifest tally.
@@ -16,48 +17,40 @@ import java.nio.file.Paths;
  */
 public class BatchTally {
 
-    private static final Path DATA = Paths.get("data");
     private static final int SAMPLE_VESSELS = DataGenerator.FILES;
     private static final int SAMPLE_RECORDS = DataGenerator.FILES * DataGenerator.RECORDS_PER_FILE;
+    private static final int RUN_THREADS = 8;
+    private static final int EXAMPLE_WARNINGS = 5;
+    private static final int EXIT_INCOMPLETE_RUN = 2;
+    private static final int DEFAULT_STRESS_RUNS = 200;
+    private static final int DEFAULT_STRESS_THREADS = 16;
+    private static final int MAX_RUNS_SHOWN = 10;
 
     public static void main(String[] args) throws Exception {
-        String cmd = args.length > 0 ? args[0] : "run";
-        switch (cmd) {
+        String command = args.length > 0 ? args[0] : "run";
+        switch (command) {
             case "generate" -> DataGenerator.generate();
-            case "stress" -> stress(args.length > 1 ? Integer.parseInt(args[1]) : 200,
-                                    args.length > 2 ? Integer.parseInt(args[2]) : 16);
+            case "stress" -> stress(intArgument(args, 1, DEFAULT_STRESS_RUNS),
+                    intArgument(args, 2, DEFAULT_STRESS_THREADS));
             default -> runOnce();
         }
+    }
+
+    private static int intArgument(String[] args, int index, int defaultValue) {
+        return args.length > index ? Integer.parseInt(args[index]) : defaultValue;
     }
 
     /**
      * Runs one tally and prints the daily report.
      * Checks completeness BEFORE printing, so a partial total is never shown.
-     * Exits with code 2 if any manifest or record is missing.
      */
     static void runOnce() throws Exception {
-        ManifestResult result = ManifestTally.tally(8);
-
-        // Improvement: completeness check. A partial run is reported with
-        // expected vs actual counts and a distinct exit code, never a quiet total.
+        ManifestResult result = ManifestTally.tally(RUN_THREADS);
         if (!isComplete(result)) {
-            System.err.println("ERROR: Incomplete run, no totals reported.");
-            System.err.println("  Expected: " + SAMPLE_VESSELS + " files, " + SAMPLE_RECORDS + " records");
-            System.err.println("  Actual:   " + result.filesProcessed() + " files, "
-                    + result.recordsProcessed() + " records");
-            System.exit(2);
+            reportIncompleteRun(result);
+            System.exit(EXIT_INCOMPLETE_RUN);
         }
-
-        long grand = 0;
-        for (long weight : result.vesselTotals().values()) {
-            grand += weight;
-        }
-
-        System.out.println(result.vesselTotals().size() + " vessels loaded, " + grand + " kg in total.");
-        System.out.println(result.overweightCount() + " containers over their legal limit, for example:");
-        // Sorted so the sample lines are identical on every run
-        // (Set.copyOf iteration order is randomised per JVM).
-        result.warnings().stream().sorted().limit(5).forEach(w -> System.out.println("  " + w));
+        printReport(result);
     }
 
     /**
@@ -68,56 +61,92 @@ public class BatchTally {
                 && result.recordsProcessed() == SAMPLE_RECORDS;
     }
 
+    private static void reportIncompleteRun(ManifestResult result) {
+        System.err.println("ERROR: Incomplete run, no totals reported.");
+        System.err.println("  Expected: " + SAMPLE_VESSELS + " files, "
+                + SAMPLE_RECORDS + " records");
+        System.err.println("  Actual:   " + result.filesProcessed() + " files, "
+                + result.recordsProcessed() + " records");
+    }
+
+    private static void printReport(ManifestResult result) {
+        System.out.println(result.vesselTotals().size() + " vessels loaded, "
+                + result.grandTotalKg() + " kg in total.");
+        System.out.println(result.overweightCount()
+                + " containers over their legal limit, for example:");
+        // Sorted so the example lines are identical on every run
+        // (Set.copyOf iteration order is randomised per JVM).
+        result.warnings().stream()
+                .sorted()
+                .limit(EXAMPLE_WARNINGS)
+                .forEach(warning -> System.out.println("  " + warning));
+    }
+
     /**
      * Stress harness: runs the tally repeatedly on several threads and
      * compares each result against the known correct answer in
      * data/EXPECTED.txt. Also verifies every log reader is closed.
+     * A worker failure fails the whole run loudly and is counted as a crashed
+     * run, instead of being swallowed by the pool (the old silent-loss defect).
      */
     static void stress(int runs, int threads) throws Exception {
-        String[] e = Files.readString(DATA.resolve("EXPECTED.txt")).trim().split(",");
-        long expGrand = Long.parseLong(e[0]);
-        long expScalar = Long.parseLong(e[1]);
-        int expWarnings = Integer.parseInt(e[2]);
-
+        ExpectedTotals expected = ExpectedTotals.read(ManifestTally.DATA.resolve("EXPECTED.txt"));
         ManifestTally.resetReaders();
-
-        int wrong = 0;
+        int wrongRuns = 0;
         int crashedRuns = 0;
-        int shown = 0;
-        for (int i = 0; i < runs; i++) {
-            ManifestResult result;
+        for (int run = 0; run < runs; run++) {
+            Optional<String> problem;
             try {
-                result = ManifestTally.tally(threads);
-            } catch (Exception ex) {
-                // A worker failure now fails the whole run loudly instead
-                // of being swallowed by the pool (the old silent-loss defect).
+                problem = expected.describeMismatch(ManifestTally.tally(threads));
+            } catch (Exception failure) {
                 crashedRuns++;
-                wrong++;
-                if (shown++ < 10) {
-                    System.out.println("run " + i + ": FAILED - " + ex.getMessage());
+                problem = Optional.of("FAILED - " + failure.getMessage());
+            }
+            if (problem.isPresent()) {
+                wrongRuns++;
+                if (wrongRuns <= MAX_RUNS_SHOWN) {
+                    System.out.println("run " + run + ": " + problem.get());
                 }
-                continue;
-            }
-
-            long grand = 0;
-            for (long v : result.vesselTotals().values()) {
-                grand += v;
-            }
-            boolean bad = grand != expGrand
-                    || result.overweightCount() != expScalar
-                    || result.warnings().size() != expWarnings;
-            if (bad) {
-                wrong++;
-            }
-            if (bad && shown++ < 10) {
-                System.out.println("run " + i + ": grand " + grand + " (expected " + expGrand
-                        + "), overweight containers " + result.overweightCount() + " (expected " + expScalar
-                        + "), overweight flags " + result.warnings().size() + " (expected " + expWarnings + ")");
             }
         }
-        System.out.println("--- " + runs + " runs on " + threads + " threads: " + wrong + " wrong, "
-                + crashedRuns + " with a crashed worker, " + (runs - wrong) + " correct");
+        printStressSummary(runs, threads, wrongRuns, crashedRuns);
+    }
+
+    private static void printStressSummary(int runs, int threads, int wrongRuns, int crashedRuns) {
+        System.out.println("--- " + runs + " runs on " + threads + " threads: " + wrongRuns
+                + " wrong, " + crashedRuns + " with a crashed worker, "
+                + (runs - wrongRuns) + " correct");
         System.out.println("--- log readers opened: " + ManifestTally.getReadersOpened()
                 + ", closed: " + ManifestTally.getReadersClosed());
+    }
+
+    /**
+     * The known correct answer written by DataGenerator to EXPECTED.txt.
+     */
+    private record ExpectedTotals(long grandTotalKg, long overweightCount, int flagCount) {
+
+        static ExpectedTotals read(Path file) throws IOException {
+            String[] fields = Files.readString(file).trim().split(",");
+            return new ExpectedTotals(Long.parseLong(fields[0]), Long.parseLong(fields[1]),
+                    Integer.parseInt(fields[2]));
+        }
+
+        /**
+         * Returns a description of every difference from the expected answer,
+         * or empty when the result is correct.
+         */
+        Optional<String> describeMismatch(ManifestResult result) {
+            long grandTotal = result.grandTotalKg();
+            boolean correct = grandTotal == grandTotalKg
+                    && result.overweightCount() == overweightCount
+                    && result.warnings().size() == flagCount;
+            if (correct) {
+                return Optional.empty();
+            }
+            return Optional.of("grand " + grandTotal + " (expected " + grandTotalKg
+                    + "), overweight containers " + result.overweightCount()
+                    + " (expected " + overweightCount + "), overweight flags "
+                    + result.warnings().size() + " (expected " + flagCount + ")");
+        }
     }
 }

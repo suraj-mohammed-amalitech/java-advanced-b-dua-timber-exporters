@@ -38,6 +38,17 @@ public record ManifestResult(
     }
 
     /**
+     * Returns the total weight loaded across all vessels.
+     */
+    public long grandTotalKg() {
+        long grandTotal = 0;
+        for (long vesselWeight : vesselTotals.values()) {
+            grandTotal += vesselWeight;
+        }
+        return grandTotal;
+    }
+
+    /**
      * Merges two results into a new one.
      */
     public ManifestResult merge(ManifestResult other) {

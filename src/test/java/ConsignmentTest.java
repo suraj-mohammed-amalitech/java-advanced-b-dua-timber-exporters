@@ -32,14 +32,19 @@ class ConsignmentTest {
 
     @Test
     void overweightDomesticWarningNamesContainerVesselAndLimit() {
-        String warning = Consignment.overweightWarning(new Domestic("VESSEL_002", "DUA002-07", 28500));
+        Domestic consignment = new Domestic("VESSEL_002", "DUA002-07", 28500);
 
-        assertEquals("Overweight: DUA002-07 on VESSEL_002, 28500 kg (domestic limit 28000)", warning);
+        String warning = Consignment.overweightWarning(consignment);
+
+        assertEquals("Overweight: DUA002-07 on VESSEL_002, 28500 kg (domestic limit 28000)",
+                warning);
     }
 
     @Test
     void overweightExportWarningNamesContainerVesselAndLimit() {
-        String warning = Consignment.overweightWarning(new Export("VESSEL_003", "DUA003-11", 26100));
+        Export consignment = new Export("VESSEL_003", "DUA003-11", 26100);
+
+        String warning = Consignment.overweightWarning(consignment);
 
         assertEquals("Overweight: DUA003-11 on VESSEL_003, 26100 kg (export limit 26000)", warning);
     }

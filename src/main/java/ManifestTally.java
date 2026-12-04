@@ -17,18 +17,22 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Parallel manifest tally using thread confinement pattern.
+ * Parallel manifest tally using thread confinement.
  * Each worker processes one file and returns an immutable ManifestResult.
  * The main thread merges results sequentially (no shared mutable state).
  */
 public class ManifestTally {
-    
-    private static final Path DATA = Paths.get("data");
-    
+
+    /** The directory holding the manifests, the expected answer and the generated data. */
+    static final Path DATA = Paths.get("data");
+
+    private static final long POOL_TIMEOUT_MINUTES = 1;
+    private static final int FIELDS_PER_LINE = 4;
+
     // Tracks log readers for stress harness verification
     private static final AtomicInteger READERS_OPENED = new AtomicInteger();
     private static final AtomicInteger READERS_CLOSED = new AtomicInteger();
-    
+
     /**
      * Runs the tally over the data directory with the specified number of worker threads.
      * Returns the merged result from all manifest files.
@@ -42,99 +46,100 @@ public class ManifestTally {
      * Lets tests point the job at a temporary directory instead of the real data.
      */
     public static ManifestResult tally(Path dataDirectory, int threads) throws Exception {
-        List<Path> files = listManifests(dataDirectory);
         List<Callable<ManifestResult>> tasks = new ArrayList<>();
-        
-        for (Path file : files) {
+        for (Path file : listManifests(dataDirectory)) {
             tasks.add(() -> processManifest(file));
         }
-        
+
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
-            List<Future<ManifestResult>> futures = pool.invokeAll(tasks);
-            
-            // Merge results sequentially in main thread (no concurrency)
-            ManifestResult merged = ManifestResult.empty();
-            for (Future<ManifestResult> future : futures) {
-                merged = merged.merge(future.get());  // throws if any task failed
-            }
-            
-            return merged;
-            
+            return mergeResults(pool.invokeAll(tasks));
         } finally {
             pool.shutdown();
-            if (!pool.awaitTermination(1, TimeUnit.MINUTES)) {
-                throw new TimeoutException("Tally pool did not finish within 1 minute");
+            if (!pool.awaitTermination(POOL_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                throw new TimeoutException(
+                        "Tally pool did not finish within " + POOL_TIMEOUT_MINUTES + " minute(s)");
             }
         }
     }
-    
+
+    /**
+     * Merges the per-file results on the calling thread.
+     * Future.get() rethrows the failure of any task, so no failure is lost.
+     */
+    private static ManifestResult mergeResults(List<Future<ManifestResult>> futures)
+            throws Exception {
+        ManifestResult merged = ManifestResult.empty();
+        for (Future<ManifestResult> future : futures) {
+            merged = merged.merge(future.get());
+        }
+        return merged;
+    }
+
     /**
      * Processes a single manifest file and returns its result.
-     * Thread-confined: no shared state, pure function.
+     * Thread-confined: no shared state.
      */
-    private static ManifestResult processManifest(Path file) throws ManifestException, IOException {
+    private static ManifestResult processManifest(Path file)
+            throws ManifestException, IOException {
         ManifestResult.Builder builder = ManifestResult.builder();
-        
         try (BufferedReader reader = openLog(file)) {
             String line;
             int lineNumber = 0;
-            
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
-                Consignment consignment = parseLine(file, lineNumber, line);
-                builder.addConsignment(consignment);
+                builder.addConsignment(parseLine(file, lineNumber, line));
             }
         }
-        
         return builder.build();
     }
-    
+
     /**
      * Parses a CSV line into a Consignment record.
-     * Uses sealed types to ensure exhaustive handling.
+     * An unknown type or a malformed line fails with the file and line number.
      */
-    private static Consignment parseLine(Path file, int lineNumber, String line) throws ManifestException {
-        try {
-            String[] parts = line.split(",");
-            if (parts.length != 4) {
-                throw new ManifestException(file, lineNumber, 
-                    "Expected 4 fields (vessel,container,type,weight), got " + parts.length);
-            }
-            
-            String vessel = parts[0];
-            String containerId = parts[1];
-            String type = parts[2];
-            long weight = Long.parseLong(parts[3]);
-            
-            return switch (type) {
-                case "DOMESTIC" -> new Domestic(vessel, containerId, weight);
-                case "EXPORT" -> new Export(vessel, containerId, weight);
-                default -> throw new ManifestException(file, lineNumber, 
+    private static Consignment parseLine(Path file, int lineNumber, String line)
+            throws ManifestException {
+        String[] fields = line.split(",");
+        if (fields.length != FIELDS_PER_LINE) {
+            throw new ManifestException(file, lineNumber,
+                    "Expected 4 fields (vessel,container,type,weight), got " + fields.length);
+        }
+        String vessel = fields[0];
+        String containerId = fields[1];
+        String type = fields[2];
+        long weightKg = parseWeight(file, lineNumber, fields[3]);
+        return switch (type) {
+            case "DOMESTIC" -> new Domestic(vessel, containerId, weightKg);
+            case "EXPORT" -> new Export(vessel, containerId, weightKg);
+            default -> throw new ManifestException(file, lineNumber,
                     "Unknown consignment type '" + type + "' for container " + containerId);
-            };
-            
+        };
+    }
+
+    private static long parseWeight(Path file, int lineNumber, String weightField)
+            throws ManifestException {
+        try {
+            return Long.parseLong(weightField);
         } catch (NumberFormatException e) {
             throw new ManifestException(file, lineNumber, "Invalid weight value", e);
-        } catch (ArrayIndexOutOfBoundsException e) {
-            throw new ManifestException(file, lineNumber, "Malformed line", e);
         }
     }
-    
+
     /**
-     * Lists all manifest files in the given directory.
+     * Lists all manifest files in the given directory, in name order.
      */
     private static List<Path> listManifests(Path dataDirectory) throws IOException {
-        List<Path> out = new ArrayList<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dataDirectory, "*.log")) {
-            for (Path p : ds) {
-                out.add(p);
+        List<Path> manifests = new ArrayList<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dataDirectory, "*.log")) {
+            for (Path manifest : entries) {
+                manifests.add(manifest);
             }
         }
-        out.sort(Comparator.naturalOrder());
-        return out;
+        manifests.sort(Comparator.naturalOrder());
+        return manifests;
     }
-    
+
     /**
      * Opens a log file and tracks opened/closed counts for stress verification.
      */
@@ -148,21 +153,21 @@ public class ManifestTally {
             }
         };
     }
-    
+
     /**
      * Returns the count of log readers opened (for stress harness).
      */
     public static int getReadersOpened() {
         return READERS_OPENED.get();
     }
-    
+
     /**
      * Returns the count of log readers closed (for stress harness).
      */
     public static int getReadersClosed() {
         return READERS_CLOSED.get();
     }
-    
+
     /**
      * Resets the reader counters. Called once by the stress harness
      * before its run loop so counts accumulate across all runs.
