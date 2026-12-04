@@ -10,8 +10,11 @@ This directory contains **real captured test output** from the original starter 
 | `01-baseline-stress-200-16.txt` | Stress test on original code: 0/200 correct, crashes, 0/30000 readers closed |
 | `02-thread-count-experiment.txt` | Tests with 1 and 2 threads on original code proving defects are concurrency-related |
 | `03-after-all-fixes-stress-200-16.txt` | Stress test after all fixes: 200/200 correct, 0 crashes, 30000/30000 closed |
-| `04-unknown-type-rejection.txt` | D5 verification: unknown type now fails with exit code 1 and clear error |
+| `04-unknown-type-rejection.txt` | Unknown type fails with exit code 1, clear error naming file and line |
 | `05-normal-run-output.txt` | Normal run after fixes showing output format preserved, correct results |
+| `06-transhipment-compile-error.txt` | Proof: adding Transhipment to the sealed permits clause breaks compilation |
+| `07-timing-before-after.txt` | Median run time before vs after — correctness not bought by serialising |
+| `08-baseline-variance.txt` | 3 consecutive baseline stress runs: crashed workers vary 7-16, leak constant |
 
 ## Note on Baseline Variance
 

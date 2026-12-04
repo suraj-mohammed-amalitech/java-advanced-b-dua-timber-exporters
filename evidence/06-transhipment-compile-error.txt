@@ -1,0 +1,46 @@
+﻿javac : src\main\java\Consignment.java:38: error: the switch expression does 
+not cover all possible input values
+At line:1 char:1
++ javac -d target/classes src/main/java/*.java 2>&1 | Out-File -Encodin ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (src\main\java\C...le input values 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+        return switch (c) {
+               ^
+1 error
+
+TRANSHIPMENT COMPILE-TIME GUARANTEE PROOF
+==========================================
+Demonstration: added a Transhipment record to the sealed interface's
+permits clause WITHOUT updating the exhaustive switch in
+Consignment.overweightWarning().
+
+Result: COMPILATION REFUSES.
+
+src\main\java\Consignment.java:38: error: the switch expression does
+not cover all possible input values
+        return switch (c) {
+               ^
+1 error
+
+What this proves:
+- The switch in Consignment.overweightWarning() has no default branch.
+- It was exhaustive while only Domestic and Export were permitted.
+- The moment Transhipment was added to permits, javac rejected the
+  build at the exact place the new type's warning rule must be written.
+
+The coming transhipment type therefore CANNOT be silently missed:
+the developer must either handle it or the program does not compile.
+This is the design requirement from the lab brief: "model the record
+types so the coming new type is caught by the compiler."
+
+Adding Transhipment properly requires:
+1. Add Transhipment record implementing Consignment (weightLimit, etc.)
+2. Add 'case Transhipment t -> ...' to the exhaustive switch
+3. Add 'case "TRANSHIPMENT" -> new Transhipment(...)' to the parser
+Until all three exist, the code does not build. No silent zero possible.
+
+(After this demonstration, the Transhipment record was removed and
+the permits clause restored to Domestic, Export.)

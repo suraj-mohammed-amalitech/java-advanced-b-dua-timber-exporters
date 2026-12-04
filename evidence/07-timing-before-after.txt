@@ -1,0 +1,25 @@
+Timing Evidence: Before and After (same load, same machine)
+============================================================
+Purpose: prove the fixes did not buy correctness by serialising
+the job (lab brief: "not made correct by serialising everything
+so it barely runs").
+
+Method: `BatchTally run` (8 worker threads, 150 files) timed 3
+times per version with an external stopwatch around the JVM.
+The original was compiled from the delivered starter zip.
+
+Original (defective, 8 threads):
+  1035 ms, 1023 ms, 1013 ms   (median 1023)
+  Note: these runs also print ConcurrentModificationException
+  stack traces to stderr - the crash defect on live display.
+
+Fixed (thread confinement, 8 threads):
+  1024 ms, 1015 ms, 1009 ms   (median 1015)
+
+Conclusion: within run-to-run noise. The fixed version processes
+all 150 manifests in parallel exactly as before; only the final
+merge of immutable per-file results happens sequentially, which
+is 150 cheap map merges. Parallelism is preserved.
+
+Stress correctness at the same time: 200/200 runs correct on
+16 threads, 30000/30000 readers closed (evidence/03).

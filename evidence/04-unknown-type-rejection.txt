@@ -1,33 +1,13 @@
-﻿java : Exception in thread "main" java.util.concurrent.ExecutionException: 
-java.lang.IllegalArgumentException: Unknown consignment type 'TRANSHIPMENT' in 
-data\VESSEL_001_manifest.log for container DUA001-99
-At line:1 char:329
-+ ... d $scratch; java -cp "C:\Users\Suraj\Documents\java-advanced-b-dua-ti ...
-+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (Exception in th...ainer DUA001-99 
-   :String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
-	at java.base/java.util.concurrent.FutureTask.report(FutureTask.java:122)
-	at java.base/java.util.concurrent.FutureTask.get(FutureTask.java:191)
-	at BatchTally.tally(BatchTally.java:80)
-	at BatchTally.runOnce(BatchTally.java:94)
-	at BatchTally.main(BatchTally.java:34)
-Caused by: java.lang.IllegalArgumentException: Unknown consignment type 
-'TRANSHIPMENT' in data\VESSEL_001_manifest.log for container DUA001-99
-	at BatchTally.processFile(BatchTally.java:61)
-	at BatchTally.lambda$tally$0(BatchTally.java:75)
-	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317)
-	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecu
-tor.java:1144)
-	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExec
-utor.java:642)
-	at java.base/java.lang.Thread.run(Thread.java:1583)
+﻿
+Exception in thread "main" java.util.concurrent.ExecutionException: 
+ManifestException: Error in data\VESSEL_001_manifest.log at line 61: Unknown 
+consignment type 'TRANSHIPMENT' for container DUA001-99
+Caused by: ManifestException: Error in data\VESSEL_001_manifest.log at line 
+61: Unknown consignment type 'TRANSHIPMENT' for container DUA001-99
 
 
 Exit code: 1
 
-Conclusion:
-Unknown consignment type now fails loudly with exit code 1 and clear error
-message identifying the file and container. This prepares the codebase for
-TRANSHIPMENT to be added properly.
+Unknown consignment type fails the run with a checked ManifestException naming
+the file and the 1-based line. Exit code 1. This is the runtime half of the
+TRANSHIPMENT guarantee; the compile-time half is evidence/06.

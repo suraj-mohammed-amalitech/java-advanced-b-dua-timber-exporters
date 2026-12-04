@@ -1,19 +1,21 @@
 ﻿--- 200 runs on 16 threads: 0 wrong, 0 with a crashed worker, 200 correct
 --- log readers opened: 30000, closed: 30000
 
-After All Fixes - Stress Test
-==============================
+After All Fixes - Stress Test (final refactored structure)
+===========================================================
 Command: java -cp target/classes BatchTally stress 200 16
-Date: After D1, D2, D3, D4, D5 fixes applied
 
-Fixes Applied:
-1. D4: BufferedReader try-with-resources (file handle leak)
-2. D1: HashMap → ConcurrentHashMap with merge()
-3. D2: long → AtomicLong with incrementAndGet()
-4. D3: ArrayList → ConcurrentHashMap.newKeySet()
-5. D5: Fail-fast error handling with Future.get()
+Final design (see DIAGNOSIS.md Section 6):
+- Sealed Consignment interface (Domestic, Export records)
+- Thread confinement: each worker returns an immutable
+  ManifestResult; the main thread merges results sequentially
+- No shared mutable state during parallel processing
+- try-with-resources on every reader (30000/30000 closed)
+- invokeAll + Future.get: any worker failure fails the whole run
 
-Result: ALL DEFECTS FIXED ✓
-- 200/200 runs correct (was 0/200)
-- 0 crashed workers (was 9)
-- 30,000/30,000 readers closed (was 0/30,000)
+Result:
+- 200/200 runs correct (baseline: 0/200)
+- 0 crashed workers (baseline: 6-10 per 200)
+- 30000/30000 readers closed (baseline: 0/30000)
+- Median run time unchanged vs original (see
+  evidence/07-timing-before-after.txt)

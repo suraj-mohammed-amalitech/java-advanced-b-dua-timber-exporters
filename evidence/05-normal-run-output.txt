@@ -1,11 +1,12 @@
 ﻿150 vessels loaded, 191802923 kg in total.
 251 containers over their legal limit, for example:
-  Overweight: DUA118-20 on VESSEL_118, 26113 kg (export limit 26000)
-  Overweight: DUA085-25 on VESSEL_085, 26059 kg (export limit 26000)
-  Overweight: DUA076-42 on VESSEL_076, 26467 kg (export limit 26000)
-  Overweight: DUA066-23 on VESSEL_066, 26353 kg (export limit 26000)
-  Overweight: DUA023-01 on VESSEL_023, 26223 kg (export limit 26000)
+  Overweight: DUA001-23 on VESSEL_001, 26334 kg (export limit 26000)
+  Overweight: DUA001-27 on VESSEL_001, 26156 kg (export limit 26000)
+  Overweight: DUA002-21 on VESSEL_002, 26596 kg (export limit 26000)
+  Overweight: DUA002-47 on VESSEL_002, 26148 kg (export limit 26000)
+  Overweight: DUA003-48 on VESSEL_003, 26496 kg (export limit 26000)
+Exit code: 0. 150 vessels, 191802923 kg, 251 overweight - identical to the
+original correct output, as the brief requires.
 
-
-Output matches expected values: 150 vessels, 191,802,923 kg, 251 overweight.
-Output format preserved as required by brief.
+The five example lines are sorted, so the report is identical on every run.
+Two consecutive runs were compared with diff: no differences.
